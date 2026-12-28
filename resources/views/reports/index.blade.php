@@ -1,0 +1,27 @@
+@extends('layouts.app')
+@section('title', 'Reports')
+@section('content')
+<x-page-header title="Reports" text="Understand campaign results without reading technical message logs.">
+    @can('export')<div class="dropdown"><button type="button" class="btn btn-default dropdown-toggle" data-bs-toggle="dropdown">Export</button><div class="dropdown-menu dropdown-menu-end">@foreach (['campaigns' => 'Campaigns', 'pools' => 'Contact pools', 'connectors' => 'Connectors', 'companies' => 'Companies'] as $group => $label) @continue($group === 'companies' && !auth()->user()->hasRole('Super Admin')) <button type="button" class="dropdown-item" data-export="{{ $group }}" data-format="csv">{{ $label }} (CSV)</button><button type="button" class="dropdown-item" data-export="{{ $group }}" data-format="xlsx">{{ $label }} (Excel)</button>@endforeach</div></div>@endcan
+</x-page-header>
+@php($selects = ['contact_pool_id' => ['Contact list', $pools->mapWithKeys(fn ($item) => [$item->getRouteKey() => $item->name])], 'connector_id' => ['WhatsApp connection', $connectors->mapWithKeys(fn ($item) => [$item->getRouteKey() => $item->name])], 'created_by' => ['Created by', $users->mapWithKeys(fn ($item) => [$item->getRouteKey() => $item->name])], 'campaign_status' => ['Campaign status', collect($campaignStatuses)->mapWithKeys(fn ($status) => [$status->value => ucfirst($status->value)])], 'message_status' => ['Message status', collect($messageStatuses)->mapWithKeys(fn ($status) => [$status->value => \App\Support\Format::messageStatusLabel($status->value)])]])
+<form class="panel report-filter-panel" id="reportFilters"><div class="panel-body"><div class="report-primary-filters">
+    <x-field label="Campaign" for="campaign_id"><select class="form-select" id="campaign_id" name="campaign_id"><option value="">All campaigns</option>@foreach($campaigns as $campaign)<option value="{{ $campaign->getRouteKey() }}" @selected(request('campaign_id') === $campaign->getRouteKey())>{{ $campaign->name }}</option>@endforeach</select></x-field>
+    <x-field label="From" for="from"><input class="form-control" type="date" id="from" name="from"></x-field><x-field label="To" for="to"><input class="form-control" type="date" id="to" name="to"></x-field>
+    @if($companies->isNotEmpty())<x-field label="View" for="scope"><select class="form-select" id="scope" name="scope"><option value="workspace">Current company</option><option value="system">All companies</option></select></x-field>@endif
+</div><details class="report-more"><summary><i class="fa-solid fa-sliders"></i>More filters</summary><div class="report-more-grid">@if($companies->isNotEmpty())<x-field label="Company" for="company_id"><select class="form-select" id="company_id" name="company_id"><option value="">All companies</option>@foreach($companies as $company)<option value="{{ $company->getRouteKey() }}">{{ $company->name }}</option>@endforeach</select></x-field>@endif @foreach($selects as $name=>[$label,$items])<x-field :label="$label" :for="$name"><select class="form-select" id="{{ $name }}" name="{{ $name }}"><option value="">All</option>@foreach($items as $value=>$text)<option value="{{ $value }}">{{ $text }}</option>@endforeach</select></x-field>@endforeach</div></details></div></form>
+<div id="reportBody">
+    <dl class="stats"><div class="stat"><dt>Campaigns created</dt><dd data-campaigns-created>–</dd></div>@foreach (['total' => 'Messages', 'accepted' => 'Accepted by API', 'sent' => 'Sent', 'delivered' => 'Delivered', 'read' => 'Read', 'failed' => 'Failed', 'delivery_rate' => 'Delivery rate', 'read_rate' => 'Read rate', 'failure_rate' => 'Failure rate'] as $key => $label)<div class="stat"><dt>{{ $label }}</dt><dd data-total="{{ $key }}">–</dd></div>@endforeach</dl>
+    <div class="row g-3 row-fill">
+        <div class="col-xl-8"><section class="panel"><div class="panel-head"><div><h2>Messages per day</h2><p>By the day a message was submitted</p></div></div><div class="panel-body"><div class="chart-box"><canvas id="trendChart" role="img" aria-label="Messages per day"></canvas></div></div></section></div>
+        <div class="col-xl-4"><section class="panel"><div class="panel-head"><h2>Messages by current status</h2></div><div class="panel-body"><div class="chart-box"><canvas id="statusChart" role="img" aria-label="Messages by status"></canvas></div></div></section></div>
+    </div>
+    <section class="panel"><div class="panel-head"><div><h2>Detailed results</h2><p>Choose how to group the same results.</p></div><select class="form-select report-breakdown" id="reportBreakdown"><option value="campaigns">By campaign</option><option value="pools">By contact list</option><option value="connectors">By WhatsApp connection</option>@if(auth()->user()->hasRole('Super Admin'))<option value="companies">By company</option>@endif</select></div>@foreach (['campaigns','pools','connectors','companies'] as $group) @continue($group==='companies'&&!auth()->user()->hasRole('Super Admin')) <div class="table-scroll" data-group="{{ $group }}" @if($group!=='campaigns') hidden @endif></div>@endforeach</section>
+    <p class="small-text muted">Delivery rate = delivered of sent. Read rate = read of delivered; recipients who turn off read receipts are not counted. Failure rate = failed and rejected of all answered messages.</p>
+</div>
+@endsection
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+<script src="{{ asset('js/charts.js') }}"></script>
+<script src="{{ asset('js/reports.js') }}"></script>
+@endpush
